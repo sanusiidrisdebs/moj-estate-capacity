@@ -2,6 +2,8 @@
 import re
 import pandas as pd
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 
 def parse_monthly_bulletin(file_path: Path) -> pd.DataFrame:
     raw = pd.read_excel(file_path, sheet_name="MonthlyBulletin", engine="odf", header=None)
@@ -25,7 +27,6 @@ def parse_monthly_bulletin(file_path: Path) -> pd.DataFrame:
         if "total" in lower_col0 or "overall estate" in lower_col0 or col0.startswith("*") or "note" in lower_col0:
             continue
 
-        # Handle table header rows ('Prison Name', 'Young Offender Institute Name', etc.)
         if col0.endswith("Name"):
             if "young offender" in lower_col0:
                 current_group = "Young Offender Institute"
@@ -34,12 +35,10 @@ def parse_monthly_bulletin(file_path: Path) -> pd.DataFrame:
         op_cap = pd.to_numeric(row.iloc[3], errors="coerce")
         pop = pd.to_numeric(row.iloc[4], errors="coerce")
 
-        # Section headers (e.g. 'Adult Male', 'Female') have no numeric values
         if pd.isna(op_cap) and pd.isna(pop):
             current_group = col0
             continue
 
-        # Skip any summary rows lacking establishment-level operational capacity
         if pd.isna(op_cap):
             continue
 
@@ -64,9 +63,13 @@ def parse_monthly_bulletin(file_path: Path) -> pd.DataFrame:
 
 
 def load_all_raw(raw_dir: str = "data/raw") -> pd.DataFrame:
-    ods_files = sorted(Path(raw_dir).glob("*.ods"))
+    target_dir = REPO_ROOT / raw_dir
+    ods_files = sorted(
+        p for p in target_dir.iterdir()
+        if p.is_file() and p.suffix.lower() == ".ods"
+    )
     if not ods_files:
-        raise FileNotFoundError(f"No .ods files found in {raw_dir}")
+        raise FileNotFoundError(f"No .ods files found in {target_dir}")
     frames = [parse_monthly_bulletin(f) for f in ods_files]
     return pd.concat(frames, ignore_index=True)
 
@@ -74,6 +77,5 @@ def load_all_raw(raw_dir: str = "data/raw") -> pd.DataFrame:
 if __name__ == "__main__":
     df = load_all_raw()
     print(f"Loaded {len(df)} establishment records.")
-    print("Estate groups:", df["estate_group"].unique().tolist())
     print("Total Population:", int(df["population"].sum()))
     print("Total Operational Capacity:", int(df["operational_capacity"].sum()))
